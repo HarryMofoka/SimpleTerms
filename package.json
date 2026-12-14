@@ -11,7 +11,8 @@
     "start:server": "tsx server/index.ts",
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
-    "typecheck:server": "tsc --noEmit -p tsconfig.server.json"
+    "typecheck:server": "tsc --noEmit -p tsconfig.server.json",
+    "test": "node --test tests/simpleterms.test.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.10.0",
