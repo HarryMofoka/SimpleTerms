@@ -17,6 +17,11 @@ if (typeof (Promise as any).withResolvers === "undefined") {
 
 import { extractText } from "../server/extractText.js";
 import { analyzeContract } from "../server/analyzeContract.js";
+import {
+  checkServerlessRateLimit,
+  createDocumentSession,
+  verifyFileMagicBytes,
+} from "../server/security.js";
 
 const MAX_MB = Number(process.env.MAX_UPLOAD_MB ?? 10);
 const ALLOWED_EXTENSIONS = new Set([".pdf", ".docx"]);
@@ -62,6 +67,20 @@ export default async function handler(
     return res.status(405).json({ error: "Method not allowed." });
   }
 
+  const clientIp =
+    (Array.isArray(req.headers["x-forwarded-for"])
+      ? req.headers["x-forwarded-for"][0]
+      : req.headers["x-forwarded-for"]?.split(",")[0]) ||
+    req.socket?.remoteAddress ||
+    "unknown";
+  const rate = checkServerlessRateLimit(clientIp, { key: "analyze", limit: 20 });
+  if (!rate.allowed) {
+    res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+    return res.status(429).json({
+      error: "Too many analysis requests. Please wait before trying again.",
+    });
+  }
+
   try {
     // Parse the multipart form data
     await runMiddleware(req, res, upload.single("contract"));
@@ -82,9 +101,9 @@ export default async function handler(
   try {
     const ext = extname(file.originalname).toLowerCase();
 
-    if (!ALLOWED_EXTENSIONS.has(ext)) {
+    if (!ALLOWED_EXTENSIONS.has(ext) || !verifyFileMagicBytes(file.buffer, ext)) {
       return res.status(400).json({
-        error: "Unsupported file type. Only PDF and DOCX are accepted."
+        error: "Unsupported or invalid file signature. Only valid PDF and DOCX files are accepted."
       });
     }
 
@@ -98,7 +117,8 @@ export default async function handler(
     }
 
     const report = await analyzeContract(text);
-    return res.status(200).json({ report, contractText: text });
+    const sessionId = createDocumentSession(text);
+    return res.status(200).json({ report, contractText: text, sessionId, truncation: report.truncation });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("Analysis error:", message);

@@ -14,6 +14,7 @@ if (typeof (Promise as any).withResolvers === "undefined") {
 }
 
 import { chatWithContract } from "../server/chatWithContract.js";
+import { checkServerlessRateLimit, validateChatRequest } from "../server/security.js";
 
 export default async function handler(
   req: VercelRequest,
@@ -25,13 +26,26 @@ export default async function handler(
     return res.status(405).json({ error: "Method not allowed." });
   }
 
-  const { contractText, history, newMessage } = req.body;
-  if (!contractText || typeof newMessage !== "string") {
-    return res.status(400).json({ error: "Missing contractText or newMessage." });
+  const clientIp =
+    (Array.isArray(req.headers["x-forwarded-for"])
+      ? req.headers["x-forwarded-for"][0]
+      : req.headers["x-forwarded-for"]?.split(",")[0]) ||
+    req.socket?.remoteAddress ||
+    "unknown";
+  const rate = checkServerlessRateLimit(clientIp, { key: "chat", limit: 30 });
+  if (!rate.allowed) {
+    res.setHeader("Retry-After", String(rate.retryAfterSeconds));
+    return res.status(429).json({ error: "Too many chat requests. Please wait a moment." });
+  }
+
+  const validated = validateChatRequest(req.body);
+  if (!validated.ok) {
+    return res.status(400).json({ error: validated.error });
   }
 
   try {
-    const reply = await chatWithContract(contractText, history || [], newMessage);
+    const { contractText, history, newMessage } = validated.data;
+    const reply = await chatWithContract(contractText, history, newMessage);
     return res.status(200).json({ reply });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);

@@ -14,14 +14,17 @@ export interface ChatMessage {
   content: string;
 }
 
+import { MAX_CONTRACT_CHARS } from "./security.js";
+
 /**
- * Handle a chat turn with Gemini using the contract text as context.
+ * Handle a chat turn with Gemini using the bounded contract text as context.
  */
 export async function chatWithContract(
   contractText: string,
   history: ChatMessage[],
   newMessage: string
 ): Promise<string> {
+  const safeContractText = contractText.slice(0, MAX_CONTRACT_CHARS);
   const CHAT_SYSTEM_PROMPT = `You are a contract assistant for SimpleTerms. The user will ask you questions about the legal contract text provided below.
 
 Guidelines:
@@ -32,7 +35,7 @@ Guidelines:
 
 Here is the contract text:
 ---
-${contractText}
+${safeContractText}
 ---`;
 
   // Format the history for the model call.

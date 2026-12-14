@@ -8,6 +8,11 @@ import { extname } from "path";
 import { extractText } from "./extractText.js";
 import { analyzeContract } from "./analyzeContract.js";
 import { chatWithContract } from "./chatWithContract.js";
+import {
+  createDocumentSession,
+  validateChatRequest,
+  verifyFileMagicBytes,
+} from "./security.js";
 
 // Polyfill Promise.withResolvers for Node runtimes < v22 (e.g. Vercel Node 18/20)
 if (typeof (Promise as any).withResolvers === "undefined") {
@@ -57,7 +62,24 @@ app.use(
   })
 );
 
-app.use(cors());
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: allowedOrigins.length > 0 ? allowedOrigins : true,
+  }),
+);
+
+// Explicit JSON body parser large enough for 60k-char contracts + chat history
+app.use(express.json({ limit: "2mb" }));
+
+// Healthcheck endpoint for uptime monitoring
+app.get("/api/health", (_req, res) => {
+  res.json({ status: "ok", service: "simpleterms", timestamp: new Date().toISOString() });
+});
 
 // Configure Rate Limiter: Max 20 requests per 15 minutes per IP
 const apiLimiter = rateLimit({
@@ -75,25 +97,37 @@ app.use("/api/", apiLimiter);
 
 app.post("/api/analyze", upload.single("contract"), async (req, res) => {
   const file = req.file;
-  if (!file) {
-    res.status(400).json({ error: "No file provided." });
+  const rawText = typeof req.body?.rawText === "string" ? req.body.rawText.trim() : "";
+
+  if (!file && !rawText) {
+    res.status(400).json({ error: "No contract file or pasted text provided." });
     return;
   }
 
   try {
-    const ext = extname(file.originalname).toLowerCase();
-    const text = await extractText(file.buffer, ext);
+    let text = rawText;
+    if (file) {
+      const ext = extname(file.originalname).toLowerCase();
+      if (!verifyFileMagicBytes(file.buffer, ext)) {
+        res.status(400).json({
+          error: "File signature does not match a valid PDF or DOCX document.",
+        });
+        return;
+      }
+      text = await extractText(file.buffer, ext);
+    }
 
     if (!text.trim()) {
       res.status(422).json({
         error:
-          "Could not extract readable text from this file. It may be a scanned image. Please upload a text-based PDF or DOCX."
+          "Could not extract readable text from this file. It may be a scanned image. Paste the text directly or upload a searchable PDF/DOCX."
       });
       return;
     }
 
     const report = await analyzeContract(text);
-    res.json({ report, contractText: text });
+    const sessionId = createDocumentSession(text);
+    res.json({ report, contractText: text, sessionId, truncation: report.truncation });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.error("Analysis error:", message);
@@ -101,18 +135,16 @@ app.post("/api/analyze", upload.single("contract"), async (req, res) => {
   }
 });
 
-// JSON body parser for chat endpoint
-app.use(express.json());
-
 app.post("/api/chat", async (req, res) => {
-  const { contractText, history, newMessage } = req.body;
-  if (!contractText || typeof newMessage !== "string") {
-    res.status(400).json({ error: "Missing contractText or newMessage." });
+  const validated = validateChatRequest(req.body);
+  if (!validated.ok) {
+    res.status(400).json({ error: validated.error });
     return;
   }
 
   try {
-    const reply = await chatWithContract(contractText, history || [], newMessage);
+    const { contractText, history, newMessage } = validated.data;
+    const reply = await chatWithContract(contractText, history, newMessage);
     res.json({ reply });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
