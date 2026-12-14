@@ -1,62 +1,29 @@
-# SimpleTerms Website
+# SimpleTerms — Plain-English Contract Intelligence
 
-SimpleTerms is a full-stack React application that analyzes legal contracts using AI. Users upload a PDF or DOCX file, the backend extracts the text and sends it to Gemini for structured analysis, and the frontend displays a plain-English report covering risks, obligations, key dates, important clauses, and a pre-signing checklist.
+A full-stack TypeScript application that converts PDF and DOCX legal contracts into structured plain-English reports and contract-grounded AI Q&A using **React 19**, **Vite**, **Express 5 / Vercel Serverless Functions**, **unpdf**, **mammoth**, and **Google Gemini (`gemini-2.5-flash`)**.
 
-## Run Locally
+## Features
+- **Hardened File & API Pipeline:** Magic-byte verification (`%PDF-` / DOCX ZIP), per-IP rate limiting on both Express and Vercel serverless routes (`api/analyze.ts`, `api/chat.ts`), strict chat history validation, runtime `AnalysisReport` schema verification, and `GET /api/health`.
+- **Short-Lived Document Sessions:** `/api/analyze` issues a 30-minute `sessionId` and returns truncation coverage metadata when documents exceed 60,000 characters.
+- **Interactive Report & Q&A:** Interactive pre-signing checklist checkboxes, Markdown export & print report controls, per-document reset on `ContractChat`, and high-contrast accessible UI.
+- **Automated Verification:** Frontend & server TypeScript checks (`npm run typecheck`, `npm run typecheck:server`), `npm test` (`node:test`), `npm run build`, and GitHub Actions CI.
 
+## Quick Start
 ```bash
 npm install
-cp .env.example .env      # Add your GEMINI_API_KEY
-npm run dev                # Starts both Vite frontend and Express API
+cp .env.example .env
+# Add GEMINI_API_KEY in .env
+npm run dev
 ```
-
-The Vite dev server proxies `/api/*` requests to the Express backend on port 3001.
 
 ## Scripts
+- `npm run dev` — Start Vite frontend + Express API concurrently
+- `npm run typecheck` — Typecheck frontend (`src/`)
+- `npm run typecheck:server` — Typecheck backend & serverless functions (`server/`, `api/`)
+- `npm test` — Run automated regression tests
+- `npm run build` — Build production frontend bundle
 
-| Command | Purpose |
-|---|---|
-| `npm run dev` | Start frontend + backend concurrently |
-| `npm run dev:client` | Start Vite frontend only |
-| `npm run dev:server` | Start Express API only |
-| `npm run build` | Typecheck + production Vite build |
-| `npm run start:server` | Run the API server (production) |
-| `npm run typecheck` | Check frontend types |
-| `npm run typecheck:server` | Check server types |
-
-## Architecture
-
-```text
-src/                     React frontend (Vite)
-  components/            Shared layout and UI components
-  data/                  Static demo data (fallback report)
-  features/
-    upload/              File upload with real API integration
-    report/              Contract analysis report renderer
-  lib/                   Reusable utilities (file validation)
-  types/                 Shared TypeScript types
-
-server/                  Express backend
-  index.ts               API server with multer file upload
-  extractText.ts         PDF (pdf-parse) and DOCX (mammoth) text extraction
-  analyzeContract.ts     Gemini AI structured output integration
-```
-
-## Security Notes
-
-- The Gemini API key is stored in `.env` (gitignored) and only used server-side.
-- Secrets must never use the `VITE_` prefix because Vite exposes those values to the browser.
-- Uploaded files are stored temporarily in `uploads/` and deleted immediately after processing.
-- The app does not use `dangerouslySetInnerHTML`; all strings are rendered as text nodes.
-- File validation runs on both client and server.
-- Gemini responses are enforced via `responseSchema` to guarantee predictable JSON output.
-
-## Project Structure
-
-```text
-.env.example             Environment variable template
-index.html               Entry HTML with Content Security Policy
-vite.config.ts           Vite config with API proxy
-tsconfig.json            Frontend TypeScript config
-tsconfig.server.json     Backend TypeScript config
-```
+## Documentation
+- [Architecture Guide](docs/ARCHITECTURE.md)
+- [Security Policy](SECURITY.md)
+- [MIT License](LICENSE)

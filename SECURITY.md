@@ -1,25 +1,13 @@
-# Security Policy
+# Security Policy — SimpleTerms
 
-SimpleTerms handles sensitive legal documents, so security and privacy are product requirements.
+## Document Processing & Privacy
+- Uploaded PDF and DOCX files are inspected for magic-byte signatures (`%PDF-` and ZIP `PK\x03\x04`) in memory via Multer (`memoryStorage`) and never written to disk.
+- Extracted contract text is bounded to 60,000 characters and sent to Google Gemini (`gemini-2.5-flash`) solely to produce the structured plain-English report and contract-grounded Q&A replies.
+- Short-lived server-side document sessions (`sessionId`) expire automatically after 30 minutes.
 
-## Current Frontend Protections
+## API Protection
+- Express (`server/index.ts`) and Vercel serverless endpoints (`api/analyze.ts`, `api/chat.ts`) enforce IP-based rate limiting, strict request payload validation, Helmet security headers, and configurable CORS allowlists (`ALLOWED_ORIGINS`).
+- Never expose `GEMINI_API_KEY` in client-side code or `VITE_*` variables.
 
-- Strict TypeScript is enabled.
-- Uploaded files are validated by extension, MIME type, and size before any simulated processing begins.
-- File contents are not read, logged, uploaded, or persisted in the current frontend demo.
-- The app includes a restrictive Content Security Policy in `index.html`.
-- No API keys or backend secrets are present in the frontend.
-
-## Production Requirements
-
-- Repeat all validation server-side.
-- Store uploaded files only in temporary, private storage.
-- Delete temporary files immediately after processing.
-- Never log document text, extracted text, personal information, API keys, or authentication tokens.
-- Validate every AI response against a schema before rendering.
-- Rate-limit upload and analysis endpoints.
-- Keep Gemini and other provider credentials in backend-only environment variables.
-
-## Reporting Issues
-
-Document any suspected security issue with reproduction steps, affected files, and expected impact. Do not include real contract contents in issue reports.
+## Reporting a Vulnerability
+Please report security issues privately via GitHub Security Advisories on this repository.
