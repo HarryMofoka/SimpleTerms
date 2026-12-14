@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { AnalysisReport, RiskLevel } from "../../types/report";
 
 const riskLabels: Record<RiskLevel, string> = {
@@ -12,11 +13,59 @@ function RiskBadge({ level }: { level: RiskLevel }) {
 }
 
 type Props = {
-  report: AnalysisReport;
+  report: AnalysisReport & {
+    truncation?: { truncated: boolean; analyzedChars: number; totalChars: number };
+  };
   isLive?: boolean;
 };
 
 export function AnalysisReportView({ report, isLive = false }: Props) {
+  const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
+
+  const toggleItem = (idx: number) => {
+    setCheckedItems((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const handlePrintReport = () => {
+    if (typeof window !== "undefined") {
+      window.print();
+    }
+  };
+
+  const handleDownloadMarkdown = () => {
+    const md = [
+      `# SimpleTerms Report — ${report.contractType}`,
+      ``,
+      `**Overall Risk:** ${riskLabels[report.riskOverview.level]}`,
+      ``,
+      `## Summary`,
+      report.summary,
+      ``,
+      `## Key Obligations`,
+      ...report.obligations.map((o) => `- **${o.label}:** ${o.detail}`),
+      ``,
+      `## Important Dates`,
+      ...report.keyDates.map((d) => `- **${d.label}:** ${d.value}`),
+      ``,
+      `## Clauses`,
+      ...report.clauses.map(
+        (c) => `### ${c.title} (${riskLabels[c.riskLevel]})\n${c.plainEnglish}\n\n*Why it matters:* ${c.whyItMatters}\n`,
+      ),
+      `## Before You Sign`,
+      ...report.checklist.map((item, i) => `- [${checkedItems[i] ? "x" : " "}] ${item}`),
+    ].join("\n");
+
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "simpleterms-report.md";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <section id="report" className="report-section" aria-labelledby="report-title">
       <div className="section-heading">
@@ -36,11 +85,40 @@ export function AnalysisReportView({ report, isLive = false }: Props) {
       </div>
 
       <div className="report-shell">
-        {isLive ? (
-          <div className="report-badge live">Live analysis</div>
-        ) : (
-          <div className="report-badge demo">Sample report</div>
-        )}
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px", flexWrap: "wrap" }}>
+          {isLive ? (
+            <div className="report-badge live">Live analysis</div>
+          ) : (
+            <div className="report-badge demo">Sample report</div>
+          )}
+          <div style={{ display: "flex", gap: "8px" }}>
+            <button type="button" className="secondary-button" onClick={handleDownloadMarkdown}>
+              Export Markdown
+            </button>
+            <button type="button" className="secondary-button" onClick={handlePrintReport}>
+              Print Report
+            </button>
+          </div>
+        </div>
+
+        {report.truncation?.truncated ? (
+          <div
+            role="status"
+            style={{
+              padding: "12px 16px",
+              borderRadius: "8px",
+              border: "1px solid #d97706",
+              background: "rgba(217, 119, 6, 0.1)",
+              marginBottom: "16px",
+              fontSize: "0.9rem",
+            }}
+          >
+            <strong>Partial document analyzed:</strong> Reviewed the first{" "}
+            {report.truncation.analyzedChars.toLocaleString()} of{" "}
+            {report.truncation.totalChars.toLocaleString()} characters. Review the remaining pages
+            carefully before signing.
+          </div>
+        ) : null}
 
         <div className="report-summary">
           <div>
@@ -55,8 +133,8 @@ export function AnalysisReportView({ report, isLive = false }: Props) {
         <div className="report-columns">
           <article>
             <h3>Key obligations</h3>
-            {report.obligations.map((obligation) => (
-              <div className="compact-item" key={obligation.label}>
+            {report.obligations.map((obligation, idx) => (
+              <div className="compact-item" key={`${obligation.label}-${idx}`}>
                 <strong>{obligation.label}</strong>
                 <span>{obligation.detail}</span>
               </div>
@@ -65,8 +143,8 @@ export function AnalysisReportView({ report, isLive = false }: Props) {
 
           <article>
             <h3>Important dates</h3>
-            {report.keyDates.map((date) => (
-              <div className="compact-item" key={date.label}>
+            {report.keyDates.map((date, idx) => (
+              <div className="compact-item" key={`${date.label}-${idx}`}>
                 <strong>{date.label}</strong>
                 <span>{date.value}</span>
               </div>
@@ -75,8 +153,8 @@ export function AnalysisReportView({ report, isLive = false }: Props) {
         </div>
 
         <div className="clause-list">
-          {report.clauses.map((clause) => (
-            <article className="clause-card" key={clause.id}>
+          {report.clauses.map((clause, idx) => (
+            <article className="clause-card" key={`${clause.id}-${idx}`}>
               <div className="clause-heading">
                 <div>
                   <span>{clause.category}</span>
@@ -94,8 +172,19 @@ export function AnalysisReportView({ report, isLive = false }: Props) {
         <article className="checklist">
           <h3>Before you sign</h3>
           <ul>
-            {report.checklist.map((item) => (
-              <li key={item}>{item}</li>
+            {report.checklist.map((item, idx) => (
+              <li key={`${idx}-${item}`}>
+                <label style={{ display: "flex", alignItems: "flex-start", gap: "10px", cursor: "pointer" }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(checkedItems[idx])}
+                    onChange={() => toggleItem(idx)}
+                  />
+                  <span style={{ textDecoration: checkedItems[idx] ? "line-through" : "none" }}>
+                    {item}
+                  </span>
+                </label>
+              </li>
             ))}
           </ul>
         </article>

@@ -155,18 +155,20 @@ Guidelines:
 - Focus on what matters most to the person signing.
 - Each clause id should be a short lowercase identifier (e.g. "rent", "termination", "liability").`;
 
+import { MAX_CONTRACT_CHARS, validateAnalysisReport } from "./security.js";
+
 /**
  * Send extracted contract text to Gemini and receive a structured
- * AnalysisReport JSON object using structured output enforcement.
+ * AnalysisReport JSON object with runtime schema validation and truncation metadata.
  */
 export async function analyzeContract(contractText: string) {
-  // Truncate extremely long contracts to stay within token limits
-  const MAX_CHARS = 60_000;
-  const text =
-    contractText.length > MAX_CHARS
-      ? contractText.slice(0, MAX_CHARS) +
-        "\n\n[Remaining text truncated for analysis]"
-      : contractText;
+  const totalChars = contractText.length;
+  const truncated = totalChars > MAX_CONTRACT_CHARS;
+  const analyzedChars = truncated ? MAX_CONTRACT_CHARS : totalChars;
+  const text = truncated
+    ? contractText.slice(0, MAX_CONTRACT_CHARS) +
+      "\n\n[Remaining text truncated for analysis]"
+    : contractText;
 
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
@@ -183,5 +185,17 @@ export async function analyzeContract(contractText: string) {
     throw new Error("Gemini returned an empty response.");
   }
 
-  return JSON.parse(output);
+  const parsed = JSON.parse(output);
+  if (!validateAnalysisReport(parsed)) {
+    throw new Error("AI response did not match the expected AnalysisReport schema.");
+  }
+
+  return {
+    ...parsed,
+    truncation: {
+      truncated,
+      analyzedChars,
+      totalChars,
+    },
+  };
 }
