@@ -37,6 +37,7 @@ function App() {
   const [report, setReport] = useState<AnalysisReport | null>(null);
   const [contractText, setContractText] = useState<string>("");
   const [contractName, setContractName] = useState<string>("");
+  const [documentKey, setDocumentKey] = useState<string>("demo");
 
   const activeReport = report ?? demoReport;
   const isLiveReport = report !== null;
@@ -78,6 +79,7 @@ function App() {
             setReport(report);
             setContractText(contractText);
             setContractName(contractName);
+            setDocumentKey(`${contractName}-${Date.now()}`);
           }}
         />
 
@@ -100,7 +102,11 @@ function App() {
         <AnalysisReportView report={activeReport} isLive={isLiveReport} />
 
         {isLiveReport ? (
-          <ContractChat contractText={contractText} contractName={contractName} />
+          <ContractChat
+            key={documentKey}
+            contractText={contractText}
+            contractName={contractName}
+          />
         ) : null}
 
         <section id="security" className="security-section" aria-labelledby="security-title">

@@ -53,24 +53,21 @@ export function UploadPanel({ onAnalysisComplete }: Props) {
     setStage("uploading");
     setMessage("Sending your document to the server for secure processing.");
 
+    const analyzeTimer = window.setTimeout(() => {
+      setStage("analyzing");
+      setMessage(
+        "Extracting text and running AI analysis. This may take a few seconds."
+      );
+    }, 600);
+
     try {
       const formData = new FormData();
       formData.append("contract", file);
-
-      // Move to analyzing stage after a brief moment for perceived responsiveness
-      const analyzeTimer = window.setTimeout(() => {
-        setStage("analyzing");
-        setMessage(
-          "Extracting text and running AI analysis. This may take a few seconds."
-        );
-      }, 600);
 
       const response = await fetch("/api/analyze", {
         method: "POST",
         body: formData
       });
-
-      window.clearTimeout(analyzeTimer);
 
       if (!response.ok) {
         const body = await response.json().catch(() => null);
@@ -90,6 +87,8 @@ export function UploadPanel({ onAnalysisComplete }: Props) {
         err instanceof Error ? err.message : "An unexpected error occurred.";
       setStage("error");
       setMessage(errorMessage);
+    } finally {
+      window.clearTimeout(analyzeTimer);
     }
   }
 

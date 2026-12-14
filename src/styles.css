@@ -900,6 +900,11 @@ p {
   border-bottom-right-radius: 2px;
 }
 
+.chat-message-bubble.user .message-content p,
+.chat-message-bubble.user p {
+  color: #ffffff;
+}
+
 .chat-message-bubble.model {
   align-self: flex-start;
   background: var(--paper);
